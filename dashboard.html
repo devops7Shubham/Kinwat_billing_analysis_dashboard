@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PO Dashboard - Kinwat Project Office</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#1e3a8a',
+            'primary-dark': '#172554',
+            secondary: '#0d9488',
+            success: '#10b981',
+            warning: '#f59e0b',
+            error: '#ef4444',
+            border: '#e2e8f0',
+            text: '#1e293b',
+            'text-light': '#64748b'
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    .card { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+    .chart-container { position: relative; height: 320px; width: 100%; }
+    .filter-badge { background-color: rgba(30, 58, 138, 0.08); }
+  </style>
+</head>
+<body class="bg-gray-50 py-6 px-4">
+
+  <!-- Auth Check -->
+  <script>
+    const userRole = localStorage.getItem('kinwat_user_role');
+    if (!userRole) {
+      window.location.href = 'index.html';
+    } else if (userRole !== 'po') {
+      window.location.href = 'bill_entry.html';
+    }
+  </script>
+
+  <div class="max-w-7xl mx-auto">
+
+    <!-- Header with Filters -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+      <div>
+        <div class="inline-block bg-primary px-4 py-1.5 rounded-full mb-2">
+          <span class="text-white font-medium text-sm">किनवट प्रकल्प कार्यालय</span>
+        </div>
+        <h1 class="text-2xl font-bold text-primary-dark">खर्च विश्लेषण डॅशबोर्ड</h1>
+        <p class="text-text-light mt-1">
+          Project Officer View &bull; <span class="text-success font-medium">Live Demo</span>
+          <span id="live-update-badge"
+            class="opacity-0 transition-opacity duration-500 ml-2 inline-flex items-center gap-1 text-xs font-medium text-white bg-success px-2 py-0.5 rounded-full">
+            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse inline-block"></span>
+            नवीन बिल आले!
+          </span>
+        </p>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
+        <div class="flex items-center bg-white rounded-lg border border-border px-3 py-1.5 filter-badge">
+          <span class="text-sm font-medium text-primary mr-2">वर्ष:</span>
+          <select id="year-filter" class="bg-transparent border-none text-primary font-medium focus:ring-0 text-sm" onchange="handleYearChange()">
+            <option value="2025">२०२५</option>
+            <option value="2026" selected>२०२६</option>
+            <option value="2027">२०२७</option>
+          </select>
+        </div>
+
+        <button onclick="resetData()" class="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-gray-50 text-text-light shadow-sm">
+          Reset Data
+        </button>
+
+        <button onclick="downloadExcel()" class="flex items-center px-4 py-2 bg-secondary text-white rounded-lg hover:bg-[#0a7a71] transition-colors text-sm font-medium shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="mr-1.5" viewBox="0 0 16 16">
+            <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+            <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+          </svg>
+          Excel डाऊनलोड करा
+        </button>
+
+        <a class="flex items-center px-4 py-2 border border-border text-text rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium shadow-sm"
+          href="index.html"
+          onclick="localStorage.removeItem('kinwat_user_role'); localStorage.removeItem('kinwat_assigned_school');">
+          लॉगआउट
+        </a>
+      </div>
+    </header>
+
+    <!-- Summary Cards (rendered by JS) -->
+    <div id="summary-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-7">
+      <!-- Rendered by JS -->
+    </div>
+
+    <!-- Charts Row -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-7 mb-7">
+
+      <!-- Monthly Trend Chart -->
+      <div class="card bg-white rounded-xl p-6 border border-border">
+        <div class="flex justify-between items-start mb-5">
+          <div>
+            <h2 class="text-lg font-semibold text-text">मासिक खर्च ट्रेंड (२०२६)</h2>
+            <p class="text-text-light text-sm mt-1">बारवर क्लिक करा तपशील पाहण्यासाठी</p>
+          </div>
+          <span class="bg-blue-50 text-primary text-xs font-medium px-2.5 py-0.5 rounded">₹ रुपये</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+      </div>
+
+      <!-- BAB-wise Distribution -->
+      <div class="card bg-white rounded-xl p-6 border border-border">
+        <div class="flex justify-between items-start mb-5">
+          <div>
+            <h2 class="text-lg font-semibold text-text">BAB नुसार वितरण</h2>
+            <p class="text-text-light text-sm mt-1">विभागावर क्लिक करा तपशील पाहण्यासाठी</p>
+          </div>
+        </div>
+        <div class="chart-container">
+          <canvas id="babChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- School-wise Breakdown -->
+    <div class="card bg-white rounded-xl p-6 border border-border">
+      <div class="flex justify-between items-center mb-5">
+        <div>
+          <h2 class="text-lg font-semibold text-text">शाळा नुसार खर्च</h2>
+          <p class="text-text-light text-sm mt-1">शाळेवर क्लिक करा बीएबी ब्रेकडाऊन पाहण्यासाठी</p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-border">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-4 py-3 text-left text-xs font-medium text-text-light uppercase tracking-wider">#</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-text-light uppercase tracking-wider">शाळेचे नाव</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-text-light uppercase tracking-wider">एकूण खर्च</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-text-light uppercase tracking-wider">टक्केवारी</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-text-light uppercase tracking-wider">तपशील</th>
+            </tr>
+          </thead>
+          <tbody id="school-table-body" class="bg-white divide-y divide-border">
+            <!-- Rows populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center mt-8 pt-6 border-t border-border text-sm text-text-light">
+      <p>किनवट प्रकल्प कार्यालय • सर्व हक्क राखीव © 2026</p>
+    </footer>
+  </div>
+
+  <!-- MODAL FOR DRILL-DOWN -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden">
+    <div class="modal-overlay absolute inset-0 bg-black bg-opacity-50" onclick="closeModal()"></div>
+    <div class="modal-content absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] overflow-hidden flex flex-col">
+      <div class="p-5 border-b border-border flex justify-between items-center bg-gray-50">
+        <h3 id="modal-title" class="text-lg font-bold text-primary">तपशील</h3>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto">
+        <div id="modal-body" class="space-y-3">
+          <!-- Dynamic Content -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CORE LOGIC -->
+  <script src="app.js"></script>
+  <script>
+    // ==========================================
+    // 1. INITIALIZATION & RENDERING
+    // ==========================================
+
+    let monthlyChartInstance = null;
+    let babChartInstance = null;
+    let currentYear = 2026;
+
+    document.addEventListener('DOMContentLoaded', function () {
+      const storedYear = localStorage.getItem('kinwat_selected_year');
+      if (storedYear) {
+        currentYear = parseInt(storedYear);
+        document.getElementById('year-filter').value = currentYear;
+      }
+      renderAll();
+    });
+
+    function renderAll() {
+      renderSummaryCards();
+      renderMonthlyChart();
+      renderBabChart();
+      renderSchoolTable();
+    }
+
+    function handleYearChange() {
+      currentYear = parseInt(document.getElementById('year-filter').value);
+      localStorage.setItem('kinwat_selected_year', currentYear);
+      renderAll();
+    }
+
+    // ==========================================
+    // LIVE AUTO-REFRESH (cross-tab storage sync)
+    // ==========================================
+    window.addEventListener('storage', function (e) {
+      if (e.key === 'kinwat_bills_db') {
+        renderAll();
+        showLiveBadge();
+      }
+    });
+
+    function showLiveBadge() {
+      const badge = document.getElementById('live-update-badge');
+      if (!badge) return;
+      badge.classList.remove('opacity-0');
+      badge.classList.add('opacity-100');
+      setTimeout(() => {
+        badge.classList.remove('opacity-100');
+        badge.classList.add('opacity-0');
+      }, 3000);
+    }
+
+    // ==========================================
+    // 2. SUMMARY CARDS
+    // ==========================================
+    function renderSummaryCards() {
+      // 1. Total Year Logic
+      const totalYear = Analytics.getTotalByYear(currentYear);
+      const prevYearTotal = Analytics.getTotalByYear(currentYear - 1);
+      let yearDiff = 0;
+      if (prevYearTotal > 0) {
+        yearDiff = (((totalYear - prevYearTotal) / prevYearTotal) * 100).toFixed(1);
+      }
+
+      // 2. Monthly Logic (Current Month vs Prev Month)
+      const currentDate = new Date();
+      const currentMonth = currentDate.getMonth() + 1; // 1-12
+      const monthNames = [
+        'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+        'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+      ];
+      const monthlyData = Analytics.getMonthlyTrend(currentYear);
+      const totalMonthCurrent = monthlyData[currentMonth - 1] || 0;
+      const totalMonthPrev = monthlyData[currentMonth - 2] || 0;
+      let monthDiff = 0;
+      if (totalMonthPrev > 0) {
+        monthDiff = (((totalMonthCurrent - totalMonthPrev) / totalMonthPrev) * 100).toFixed(1);
+      }
+
+      // 3. Bills Count
+      const bills = DB.getBills().filter(b => b.year === currentYear);
+      const billCount = bills.length;
+
+      // 4. Avg Bill Amount
+      const avgBill = billCount > 0 ? totalYear / billCount : 0;
+
+      const container = document.getElementById('summary-cards');
+      container.innerHTML = `
+        <!-- Card 1: Total Year -->
+        <div class="card bg-white rounded-xl p-5 border border-border">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-text-light text-sm font-medium">एकूण खर्च (${currentYear})</p>
+              <p class="text-2xl font-bold text-primary mt-1">${formatCurrency(totalYear)}</p>
+              <p class="${yearDiff >= 0 ? 'text-success' : 'text-error'} text-sm font-medium mt-0.5 flex items-center">
+                <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="${yearDiff >= 0
+                    ? 'M5.293 9.707a1 1 0 010-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 01-1.414 1.414L11 7.414V15a1 1 0 11-2 0V7.414L6.707 9.707a1 1 0 01-1.414 0z'
+                    : 'M14.707 10.293a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 111.414-1.414L9 12.586V5a1 1 0 012 0v7.586l2.293-2.293a1 1 0 011.414 0z'
+                  }" clip-rule="evenodd"/>
+                </svg>
+                ${Math.abs(yearDiff)}% मागील वर्षापेक्षा
+              </p>
+            </div>
+            <div class="bg-blue-50 p-2.5 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-primary">
+                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Total Month -->
+        <div class="card bg-white rounded-xl p-5 border border-border">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-text-light text-sm font-medium">एकूण खर्च (${monthNames[currentMonth - 1]})</p>
+              <p class="text-2xl font-bold text-primary mt-1">${formatCurrency(totalMonthCurrent)}</p>
+              <p class="text-text-light text-sm mt-0.5">मागील महिन्यापेक्षा ${Math.abs(monthDiff)}% ${monthDiff >= 0 ? 'वाढ' : 'घट'}</p>
+            </div>
+            <div class="bg-amber-50 p-2.5 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-amber-500">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 3: Bills Processed -->
+        <div class="card bg-white rounded-xl p-5 border border-border">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-text-light text-sm font-medium">प्रक्रिया असलेली बिले</p>
+              <p class="text-2xl font-bold text-primary mt-1">${billCount}</p>
+              <p class="text-text-light text-sm mt-0.5">सरासरीपेक्षा ७५% जास्त</p>
+            </div>
+            <div class="bg-green-50 p-2.5 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-green-600">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 4: Avg Bill Amount -->
+        <div class="card bg-white rounded-xl p-5 border border-border">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-text-light text-sm font-medium">सरासरी बिल रक्कम</p>
+              <p class="text-2xl font-bold text-primary mt-1">${formatCurrency(Math.round(avgBill))}</p>
+              <p class="text-error text-sm font-medium mt-0.5 flex items-center">
+                <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M14.707 10.293a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 111.414-1.414L9 12.586V5a1 1 0 012 0v7.586l2.293-2.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                </svg>
+                ३.१% कमी
+              </p>
+            </div>
+            <div class="bg-purple-50 p-2.5 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-purple-600">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 3. CHARTS
+    // ==========================================
+    function renderMonthlyChart() {
+      const ctx = document.getElementById('monthlyChart').getContext('2d');
+      const data = Analytics.getMonthlyTrend(currentYear);
+
+      if (monthlyChartInstance) monthlyChartInstance.destroy();
+
+      monthlyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['जाने', 'फेब्रु', 'मार्च', 'एप्रि', 'मे', 'जून', 'जुलै', 'ऑग', 'सप्टे', 'ऑक्टो', 'नोव्हे', 'डिसे'],
+          datasets: [{
+            label: 'खर्च',
+            data: data,
+            backgroundColor: '#1e3a8a',
+            borderRadius: 4,
+            borderSkipped: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (e, elements) => {
+            if (elements.length > 0) {
+              const index = elements[0].index;
+              showMonthDetails(index + 1);
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => formatCurrency(ctx.parsed.y)
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { callback: (value) => '₹' + (value / 1000) + 'k' }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderBabChart() {
+      const ctx = document.getElementById('babChart').getContext('2d');
+      const data = Analytics.getBabDistribution(currentYear);
+
+      if (babChartInstance) babChartInstance.destroy();
+
+      babChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: data.map(d => d.name),
+          datasets: [{
+            data: data.map(d => d.total),
+            backgroundColor: data.map(d => d.color),
+            borderWidth: 0,
+            hoverOffset: 10
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (e, elements) => {
+            if (elements.length > 0) {
+              const index = elements[0].index;
+              const babId = BAB_CATEGORIES[index].id;
+              showBabDetails(babId);
+            }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { size: 11 } } }
+          },
+          cutout: '60%'
+        }
+      });
+    }
+
+    function renderSchoolTable() {
+      const data = Analytics.getSchoolWiseExpenditure(currentYear);
+      const total = Analytics.getTotalByYear(currentYear);
+      const tbody = document.getElementById('school-table-body');
+
+      tbody.innerHTML = '';
+
+      if (data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-10 text-text-light">या वर्षात बिले सबमिट केलेली नाहीत.</td></tr>`;
+        return;
+      }
+
+      data.forEach((school, index) => {
+        const percent = total > 0 ? ((school.total / total) * 100).toFixed(1) : 0;
+        const row = document.createElement('tr');
+        row.className = 'hover:bg-gray-50 cursor-pointer';
+        row.onclick = () => showSchoolDetails(school.id);
+
+        row.innerHTML = `
+          <td class="px-4 py-3 whitespace-nowrap text-sm font-medium">${index + 1}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-text">${school.name}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-primary">${formatCurrency(school.total)}</td>
+          <td class="px-4 py-3 whitespace-nowrap w-48">
+            <div class="w-full bg-gray-200 rounded-full h-2">
+              <div class="bg-secondary h-2 rounded-full" style="width: ${percent}%"></div>
+            </div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap text-secondary text-sm font-medium">
+            पहा <span class="ml-1">→</span>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    // ==========================================
+    // 4. DRILL-DOWN LOGIC (MODALS)
+    // ==========================================
+
+    function showMonthDetails(monthNum) {
+      const monthName = [
+        'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+        'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+      ][monthNum - 1];
+
+      const bills = DB.getBills().filter(b => b.month === monthNum && b.year === currentYear);
+
+      let content = bills.length === 0
+        ? `<p class="text-center text-text-light py-6">या महिन्यात खर्च नाही.</p>`
+        : `<ul class="space-y-2">` + bills.map(b => `
+            <li class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
+              <div>
+                <p class="font-medium text-sm">${b.schoolName}</p>
+                <p class="text-xs text-text-light">${b.babName}</p>
+              </div>
+              <span class="font-bold text-primary">${formatCurrency(b.amount)}</span>
+            </li>
+          `).join('') + `</ul>`;
+
+      openModal(`${monthName} ${currentYear} चा तपशील`, content);
+    }
+
+    function showBabDetails(babId) {
+      const babObj = BAB_CATEGORIES.find(b => b.id === babId);
+      const bills = DB.getBills().filter(b => b.babId === babId && b.year === currentYear);
+
+      let content = bills.length === 0
+        ? `<p class="text-center text-text-light py-6">या विभागात खर्च नाही.</p>`
+        : `<ul class="space-y-2">` + bills.map(b => `
+            <li class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
+              <div>
+                <p class="font-medium text-sm">${b.schoolName}</p>
+                <p class="text-xs text-text-light">Month: ${b.month}/${currentYear}</p>
+              </div>
+              <span class="font-bold text-primary">${formatCurrency(b.amount)}</span>
+            </li>
+          `).join('') + `</ul>`;
+
+      openModal(`${babObj.name} - बिले`, content);
+    }
+
+    function showSchoolDetails(schoolId) {
+      const details = Analytics.getSchoolDetails(schoolId, currentYear);
+
+      let content = details.babBreakdown.length === 0
+        ? `<p class="text-center text-text-light py-6">बिले उपलब्ध नाहीत.</p>`
+        : `<ul class="space-y-2">` + details.babBreakdown.map(b => `
+            <li class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
+              <span class="font-medium text-sm">${b.name}</span>
+              <span class="font-bold text-primary">${formatCurrency(b.total)}</span>
+            </li>
+          `).join('') + `</ul>`;
+
+      content += `
+        <div class="mt-4 pt-4 border-t border-border flex justify-between items-center bg-primary text-white p-3 rounded-lg">
+          <span class="font-medium">एकूण खर्च</span>
+          <span class="font-bold text-lg">${formatCurrency(details.total)}</span>
+        </div>
+      `;
+
+      openModal(details.schoolName, content);
+    }
+
+    // ==========================================
+    // 5. MODAL HELPERS
+    // ==========================================
+    function openModal(title, bodyHTML) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHTML;
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+    }
+
+    // ==========================================
+    // 6. UTILITIES & EXCEL
+    // ==========================================
+    function resetData() {
+      if (confirm("Are you sure? This will reset all demo data to initial state.")) {
+        DB.clearDatabase();
+        // Also clear school assignment and year preference for a full reset
+        localStorage.removeItem('kinwat_assigned_school');
+        localStorage.removeItem('kinwat_selected_year');
+        window.location.reload();
+      }
+    }
+
+    function downloadExcel() {
+      const bills = DB.getBills();
+      if (bills.length === 0) {
+        alert("No data to export!");
+        return;
+      }
+
+      let csv = "ID,School Name,BAB Category,Amount,Month,Year\n";
+      bills.forEach(b => {
+        csv += `${b.id},${b.schoolName},${b.babName},${b.amount},${b.month},${b.year}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Kinwat_Expenditure_${currentYear}.csv`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
